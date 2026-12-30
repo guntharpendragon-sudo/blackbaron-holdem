@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>BlackBaron Hold'em</title>
+  <meta name="description" content="BlackBaron Hold'em — a black-and-gold lounge poker table.">
+  <meta name="theme-color" content="#070708">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="BlackBaron">
+  <link rel="manifest" href='data:application/manifest+json,{"name":"BlackBaron Holdem","short_name":"BlackBaron","start_url":".","scope":".","display":"standalone","background_color":"%23070708","theme_color":"%23070708"}'>
+  <link rel="stylesheet" href="css/styles.css">
+  <!-- Optional runtime config (e.g. injected at deploy time). Absence is fine. -->
+  <script defer src="config.js" onerror="this.remove()"></script>
+  <script defer src="js/config.js"></script>
+  <script defer src="js/engine.js"></script>
+  <script defer src="js/sound.js"></script>
+  <script defer src="js/state.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <noscript>BlackBaron Hold'em needs JavaScript to deal the cards.</noscript>
+</body>
+</html>
