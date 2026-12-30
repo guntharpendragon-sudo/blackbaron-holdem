@@ -15,9 +15,13 @@
   <!-- Optional runtime config (e.g. injected at deploy time). Absence is fine. -->
   <script defer src="config.js" onerror="this.remove()"></script>
   <script defer src="js/config.js"></script>
+  <!-- Supabase JS client (publishable key only; RLS protects data).
+       If the CDN is unreachable the game falls back to localStorage. -->
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <script defer src="js/engine.js"></script>
   <script defer src="js/sound.js"></script>
   <script defer src="js/state.js"></script>
+  <script defer src="js/supabase.js"></script>
   <script defer src="js/app.js"></script>
 </head>
 <body>
