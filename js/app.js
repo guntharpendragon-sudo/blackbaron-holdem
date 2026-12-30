@@ -1,6 +1,6 @@
-/* BlackBaron Hold'em — phase 1 standalone app.
-   Solo vs CPU with localStorage. When BB_CONFIG has Supabase values the
-   same UI is intended to call Edge Functions (phase 2); see README. */
+/* BlackBaron Hold'em — standalone app.
+   Solo vs CPU; progress syncs to Supabase when connected (js/supabase.js),
+   localStorage otherwise. Authoritative multiplayer is a later phase. */
 (function () {
   const { s, save, netWorth, rank, log, creditHouse, checkTokens } = window.BBState;
   const { REGULARS, TOKEN_DEFS, OUTFITS, ACCESSORIES } = window.BBData;
@@ -56,17 +56,50 @@
   }
 
   function renderClaim() {
+    const cloudNote = window.BBCloud ? window.BBCloud.statusNote : "Local only";
     app.innerHTML = '<div class="shell"><div class="home"><div class="hero-card"><h1>♠ BlackBaron Hold\'em</h1>' +
       "<p>The Baron's lounge. Five-handed Hold'em, a $2,500 stake, and regulars who remember.</p>" +
       '<input class="input" id="claim-name" maxlength="16" placeholder="Player name (max 16)">' +
       '<input class="input" id="claim-tag" maxlength="3" placeholder="3-letter tag, e.g. WOT" style="text-transform:uppercase">' +
       '<button class="btn gold" id="claim-go">Take your seat</button>' +
-      '<p><small>Already have an account? Player-code restore arrives with the Supabase backend (phase 2).</small></p>' +
+      '<p><small>' + esc(cloudNote) + "</small></p>" +
+      '<hr><p><b>🔑 Already have an account?</b></p>' +
+      '<input class="input" id="restore-code" maxlength="17" placeholder="Player code, e.g. BB-3F9A-77C1-0D2E" style="text-transform:uppercase">' +
+      '<button class="btn" id="restore-go">Restore my progress</button>' +
+      '<p><small>Restoring replaces any guest progress on this device.</small></p>' +
       "</div></div></div>";
-    $("#claim-go").onclick = () => {
+    $("#claim-go").onclick = async () => {
       const name = $("#claim-name").value.trim(), tag = $("#claim-tag").value.trim().toUpperCase();
       if (!name || tag.length !== 3) return toast("Name plus a 3-letter tag, please.");
+      const btn = $("#claim-go"); btn.disabled = true; btn.textContent = "Claiming…";
+      if (window.BBCloud && window.BBCloud.status !== "local" && window.BBCloud.status !== "error") {
+        const res = await window.BBCloud.claim(name, tag);
+        if (res.ok) {
+          log("account", "Claimed " + s.name + " [" + s.tag + "]", 2500); save();
+          if (res.playerCode) toast("🔑 Player code (save it!): " + res.playerCode);
+          render(); return;
+        }
+        if (/name_or_tag_taken/.test(res.error || "")) {
+          btn.disabled = false; btn.textContent = "Take your seat";
+          return toast("That name or tag is taken. Pick another, or restore with your player code.");
+        }
+        toast("Cloud claim failed — playing locally, progress stays on this device.");
+      }
       s.name = name; s.tag = tag; log("account", "Claimed " + name + " [" + tag + "]", 2500); save(); render();
+    };
+    $("#restore-go").onclick = async () => {
+      const code = $("#restore-code").value.trim();
+      if (!code) return toast("Paste your player code first.");
+      const btn = $("#restore-go"); btn.disabled = true; btn.textContent = "Restoring…";
+      const res = window.BBCloud ? await window.BBCloud.restore(code) : { ok: false, error: "offline" };
+      if (res.ok) {
+        toast("Welcome back, " + s.name + " [" + s.tag + "]" + (res.playerCode ? " — new player code: " + res.playerCode : ""));
+        render(); return;
+      }
+      btn.disabled = false; btn.textContent = "Restore my progress";
+      toast(/too_many/.test(res.error || "") ? "Too many tries — wait an hour."
+        : /code_not_found|invalid_code/.test(res.error || "") ? "That code doesn't match any account."
+        : "Restore unavailable right now (cloud unreachable).");
     };
   }
 
@@ -94,7 +127,8 @@
     shell('<main class="home"><section class="hero-card"><h2>' + esc(s.name) + " [" + esc(s.tag) + "]</h2>" +
       "<p>" + esc(rank()) + " · Net worth " + money(netWorth()) + " · Cash " + money(s.cash) + " · Bank " + money(s.bank) +
       " · Entertainment " + money(s.entertainment) + "</p>" +
-      (s.coolerHands ? '<p class="badge">🧊 In the Cooler: ' + s.coolerHands + " hands</p>" : "") + "</section>" +
+      (s.coolerHands ? '<p class="badge">🧊 In the Cooler: ' + s.coolerHands + " hands</p>" : "") +
+      '<p><small>' + esc(window.BBCloud ? window.BBCloud.statusNote : "Local only") + "</small></p></section>" +
       '<section class="regulars">' + REGULARS.map((r, i) =>
         '<button class="regular" data-regular="' + i + '"><span class="avatar">🎩</span><b>[' + r.tag + "]</b><small>" + esc(r.name) + "</small></button>").join("") + "</section>" +
       '<section class="rows">' + rows.map(([id, title, right, sub]) =>
@@ -146,7 +180,7 @@
   }
   function startHand() {
     if (!G || !G.seated || view !== "table") return;
-    if (s.mode === "humans") { banner = "👥 Humans only: waiting for a second human (needs Supabase realtime, phase 2). Switch mode in the lobby row to play CPU now."; renderTable(); return; }
+    if (s.mode === "humans") { banner = "👥 Humans only: waiting for a second human (realtime multiplayer not live yet). Switch mode in the lobby row to play CPU now."; renderTable(); return; }
     const hero = G.seats[0];
     if (hero.stack < 10) {
       const top = Math.min(500, s.cash);
@@ -459,9 +493,9 @@
         '<button class="btn gold" id="scratch-go" ' + (scratchReadyIn() && !s.goldenTickets ? "disabled" : "") + ">" + (s.goldenTickets ? "Scratch golden ticket" : "Scratch") + "</button><div id='scratch-result'></div>";
       case "slots": return "<h2>🎰 Slots</h2><p>Bet $10. Pairs pay, triples pay big.</p><div class='hero-cards' id='slot-reels'>" +
         [0, 1, 2].map(() => '<div class="card"><b>♠</b></div>').join("") + "</div><button class='btn gold' id='slots-go'>Spin $10</button><div id='slots-result'></div>";
-      case "friends": return "<h2>👥 Friends & Rooms</h2><p>Real friends, rooms and leaderboards arrive with Supabase realtime (phase 2).</p>" +
+      case "friends": return "<h2>👥 Friends & Rooms</h2><p>Private rooms and friend invites arrive with realtime multiplayer; the leaderboard below is live from the cloud.</p>" +
         '<input class="input" id="room-name" placeholder="Room name"><button class="btn gold" id="room-create">Create room code</button><div id="room-result"></div>' +
-        "<h3>Leaderboard (local)</h3><div class='row'><span><b>" + esc(s.name) + " [" + s.tag + "]</b></span><span class='badge'>" + money(netWorth()) + "</span></div>" +
+        "<h3>🏆 Leaderboard</h3><div id='cloud-board'><div class='row'><span><b>" + esc(s.name) + " [" + s.tag + "]</b></span><span class='badge'>" + money(netWorth()) + "</span></div></div>" +
         REGULARS.map(r => '<div class="row"><span>' + esc(r.name) + " [" + r.tag + "]</span><span class='badge'>regular</span></div>").join("");
       case "profile": return '<div class="profile-card"><span class="avatar big">🎩</span><h2>' + esc(s.name) + " [" + s.tag + "]</h2>" +
         "<p>" + esc(s.profile.crest) + " " + esc(s.profile.title) + " · " + esc(rank()) + "</p><p><i>" + esc(s.profile.motto) + "</i></p>" +
@@ -506,10 +540,13 @@
         if (s.cash + s.bank >= 50) return toast("Relief is for bankrolls under $50.");
         creditHouse(200, "ATM relief"); render();
       });
-      on("#atm-code", () => {
-        const code = "BB-" + Math.random().toString(36).slice(2, 6).toUpperCase() + "-" + Math.random().toString(36).slice(2, 6).toUpperCase();
-        s.playerCodeHash = btoa(code); save();
-        toast("Player code (save it): " + code + " — restore works with Supabase phase 2.");
+      on("#atm-code", async () => {
+        if (window.BBCloud && window.BBCloud.online) {
+          const res = await window.BBCloud.mintCode();
+          if (res.ok) return toast("🔑 New player code (save it, old one is dead): " + res.playerCode);
+          return toast("Could not mint a code — cloud unreachable.");
+        }
+        toast("Player codes need the cloud account. Claim while connected first.");
       });
       on("#loan-demo", () => {
         s.loans.push({ amount: 500, fee: 25, garnish: 0.2, at: Date.now(), status: "offer-recorded-local" });
@@ -605,10 +642,18 @@
       $("#slots-result").innerHTML = "<h3>" + (prize ? "🎉 " + money(prize) : "No win.") + "</h3>";
       window.BBSound.chip(prize || 10);
     });
-    if (id === "friends") on("#room-create", () => {
-      const code = Math.random().toString(36).slice(2, 8).toUpperCase();
-      $("#room-result").innerHTML = "<p>Room code <b>" + code + "</b> — joining works with Supabase realtime (phase 2).</p>";
-    });
+    if (id === "friends") {
+      on("#room-create", () => {
+        const code = Math.random().toString(36).slice(2, 8).toUpperCase();
+        $("#room-result").innerHTML = "<p>Room code <b>" + code + "</b> — joining arrives with realtime multiplayer.</p>";
+      });
+      if (window.BBCloud) window.BBCloud.leaderboard(10).then(rows => {
+        const box = $("#cloud-board");
+        if (!box || !rows || !rows.length) return;
+        box.innerHTML = rows.map((r, i) =>
+          '<div class="row"><span>' + (i + 1) + ". <b>" + esc(r.name) + " [" + esc(r.tag) + "]</b></span><span class='badge'>" + money(r.net_worth) + "</span></div>").join("");
+      });
+    }
     if (id === "profile") {
       app.querySelectorAll("[data-frame]").forEach(b => b.onclick = () => { s.profile.frame = b.dataset.frame; save(); render(); });
       on("#prof-save", () => {
@@ -633,5 +678,10 @@
   }
 
   document.addEventListener("pointerdown", () => window.BBSound.startAmbience(), { once: true });
-  render();
+  render(); // local first — never block the table on the network
+  if (window.BBCloud) {
+    window.BBCloud.init(() => { if (view !== "table") render(); }).then(() => {
+      if (view !== "table") render();
+    });
+  }
 })();
