@@ -82,7 +82,9 @@ sign-in method the client uses under **Authentication → Providers**
 ### 2. Apply the migration
 
 Option A — SQL Editor (no tooling): open **SQL Editor** in the dashboard,
-paste the contents of `supabase/migrations/0001_init.sql`, and run it.
+paste the contents of `supabase/migrations/0001_init.sql`, run it, then do
+the same with `supabase/migrations/0002_progress.sql` (cloud progress
+save/load + player-code restore; idempotent, safe to re-run).
 
 Option B — Supabase CLI:
 
@@ -126,6 +128,25 @@ Pages needs it in the repo to serve a connected site.
 - Call the Edge Function with a valid session token and
   `{"action": "sit", "payload": {}}` — Phase 1 correctly answers
   `501 not_implemented_phase1`. Without a token it answers `401`.
+
+## Phase 2: cloud progress (live)
+
+- Client loads the Supabase JS client from CDN, signs in **anonymously**
+  (enable it: Authentication → Providers → Anonymous), and syncs progress
+  through RPCs in `0002_progress.sql`: `claim_account`, `get_my_progress`,
+  `save_progress`, `mint_player_code`, `restore_with_code`.
+- Balances, stats, profile/wardrobe, tokens, scratch state, circuit points,
+  holdings, loans ledger and local ledger persist server-side and follow the
+  player across devices. A **player code** (Bank → Player code) rebinds the
+  account to a new browser/device; codes rotate on every restore/mint and
+  only their SHA-256 hash is stored.
+- Offline or with anonymous sign-ins disabled, the game falls back to
+  localStorage solo play automatically; the home screen shows which mode
+  is active. Existing local progress migrates up on first cloud claim.
+- Honest limit: solo-vs-CPU results are client-simulated, so saved balances
+  are sanity-bounded but not cheat-proof against editing your own save.
+  Authoritative settlement (multiplayer pots) is the next phase, via the
+  `game-action` Edge Function.
 
 ## Security model
 
