@@ -52,7 +52,10 @@
   s.stats = Object.assign(defaults().stats, s.stats || {});
   s.profile = Object.assign(defaults().profile, s.profile || {});
   if (!Array.isArray(s.stocks) || s.stocks.length !== 12) s.stocks = JSON.parse(JSON.stringify(STOCKS));
-  function save() { localStorage.setItem(KEY, JSON.stringify(s)); }
+  function save() {
+    localStorage.setItem(KEY, JSON.stringify(s));
+    if (window.BBCloud) window.BBCloud.queueSave();
+  }
   function netWorth() {
     const stockVal = Object.entries(s.holdings).reduce((sum, [t, n]) => {
       const st = s.stocks.find(x => x.ticker === t); return sum + (st ? st.price * n : 0);
